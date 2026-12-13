@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The project moved to the ttysee organisation: github.com/ttysee/ngxsee. The Go module path is now `github.com/ttysee/ngxsee`. Releases up to 0.1.1 were signed while it was at `see-tools/ngxsee`: to verify them, use that path in `--certificate-identity`.
+
 ## 0.1.1
 
 - go.mod: removed replace directives, so `go install github.com/see-tools/ngxsee@latest` works.

@@ -401,7 +401,12 @@ func TestAttentionKeyShowsOnlyTroubledSites(t *testing.T) {
 		t.Error("the list must say that it is filtered")
 	}
 	// it works together with the search
-	m = key(key(key(m, "/"), "o"), "l")
+	// "old.test", not "ol": the file path is searched too, and on macOS the
+	// temporary directory (/var/folders/...) contains "ol".
+	m = key(m, "/")
+	for _, r := range "old.test" {
+		m = key(m, string(r))
+	}
 	m = key(m, "enter")
 	if got := names(m); len(got) != 1 || got[0] != "old.test" {
 		t.Fatalf("search inside the filter: %v", got)

@@ -4,10 +4,10 @@
 
 **See your nginx sites and certificates at a glance. It only reads.**
 
-[![CI](https://github.com/see-tools/ngxsee/actions/workflows/ci.yml/badge.svg)](https://github.com/see-tools/ngxsee/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/see-tools/ngxsee?sort=semver&color=2DB36A)](https://github.com/see-tools/ngxsee/releases)
-[![License: MIT](https://img.shields.io/github/license/see-tools/ngxsee?color=2DB36A)](LICENSE)
-[![Go version](https://img.shields.io/github/go-mod/go-version/see-tools/ngxsee?color=2DB36A)](go.mod)
+[![CI](https://github.com/ttysee/ngxsee/actions/workflows/ci.yml/badge.svg)](https://github.com/ttysee/ngxsee/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ttysee/ngxsee?sort=semver&color=2DB36A)](https://github.com/ttysee/ngxsee/releases)
+[![License: MIT](https://img.shields.io/github/license/ttysee/ngxsee?color=2DB36A)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/ttysee/ngxsee?color=2DB36A)](go.mod)
 ![Platform: Linux](https://img.shields.io/badge/platform-linux-2DB36A)
 ![Mode: read-only](https://img.shields.io/badge/mode-read--only-2DB36A)
 [![Signed releases](https://img.shields.io/badge/releases-signed%20with%20cosign-2DB36A)](#verifying-a-download)
@@ -35,7 +35,7 @@ A Linux terminal UI that reads your nginx configuration and shows every site, wh
 ## Quick start
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/see-tools/ngxsee/main/install.sh | sh   # install
+curl -fsSL https://raw.githubusercontent.com/ttysee/ngxsee/main/install.sh | sh   # install
 ngxsee                                                                                  # look at /etc/nginx/nginx.conf
 sudo ngxsee                                                                             # also read certificates only root can read
 sudo ngxsee -d                                                                          # nginx in Docker: pick the container
@@ -53,10 +53,10 @@ sudo ngxsee -d                                                                  
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/see-tools/ngxsee/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ttysee/ngxsee/main/install.sh | sh
 ```
 
-On Debian and Ubuntu you can use the `.deb` from the [Releases](https://github.com/see-tools/ngxsee/releases) page instead (amd64 and arm64):
+On Debian and Ubuntu you can use the `.deb` from the [Releases](https://github.com/ttysee/ngxsee/releases) page instead (amd64 and arm64):
 
 ```sh
 sudo apt install ./ngxsee_<version>_amd64.deb
@@ -67,7 +67,7 @@ The `.deb` also installs the manual: `man ngxsee`.
 Or build from source (Go version specified in `go.mod`):
 
 ```sh
-git clone https://github.com/see-tools/ngxsee && cd ngxsee
+git clone https://github.com/ttysee/ngxsee && cd ngxsee
 make install
 ```
 
@@ -168,13 +168,13 @@ See [SECURITY.md](SECURITY.md) to report a problem.
 
 ```sh
 cosign verify-blob \
-  --certificate-identity 'https://github.com/see-tools/ngxsee/.github/workflows/release.yml@refs/tags/v0.1.0' \
+  --certificate-identity 'https://github.com/ttysee/ngxsee/.github/workflows/release.yml@refs/tags/v0.1.0' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   --bundle checksums.txt.sigstore.json checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 ```
 
-Use the tag of the release you downloaded in place of `v0.1.0`. `apt` does not check a `.deb` installed from a file, so this is the check that covers it.
+Use the tag of the release you downloaded in place of `v0.1.0`. `apt` does not check a `.deb` installed from a file, so this is the check that covers it. Releases up to 0.1.1 were signed while the project was at `see-tools/ngxsee`: for those, use that path in `--certificate-identity`.
 
 ## Development
 
@@ -187,7 +187,16 @@ Tests use temporary configurations and generated certificates; they need no root
 
 ## See also
 
-[wgsee](https://github.com/see-tools/wgsee): the same idea for a WireGuard server.
+[wgsee](https://github.com/ttysee/wgsee): the same idea for a WireGuard server.
+
+## Part of ttysee
+
+ngxsee is one of the [ttysee](https://ttysee.de) tools: small terminal UIs that show the state of a
+service on a Linux server and change nothing unless you say so. Each tool
+answers one question, reads by default, runs no background service and makes
+no network connections of its own.
+
+See also: [wgsee](https://github.com/ttysee/wgsee) (WireGuard) · [ngxsee](https://github.com/ttysee/ngxsee) (nginx) · [ttysee.de](https://ttysee.de)
 
 ## License
 

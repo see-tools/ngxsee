@@ -1,4 +1,4 @@
-module github.com/see-tools/ngxsee
+module github.com/ttysee/ngxsee
 
 go 1.24.2
 

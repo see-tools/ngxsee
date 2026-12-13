@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/see-tools/ngxsee/internal/nginx"
+	"github.com/ttysee/ngxsee/internal/nginx"
 )
 
 // cli is looked up only in the system directories (see TrustedPath).

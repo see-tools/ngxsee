@@ -168,13 +168,15 @@ See [SECURITY.md](SECURITY.md) to report a problem.
 
 ```sh
 cosign verify-blob \
-  --certificate-identity 'https://github.com/ttysee/ngxsee/.github/workflows/release.yml@refs/tags/v0.1.0' \
+  --certificate-identity 'https://github.com/ttysee/.github/.github/workflows/release-go.yml@refs/heads/main' \
+  --certificate-github-workflow-repository 'ttysee/ngxsee' \
+  --certificate-github-workflow-ref 'refs/tags/v0.1.0' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   --bundle checksums.txt.sigstore.json checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 ```
 
-Use the tag of the release you downloaded in place of `v0.1.0`. `apt` does not check a `.deb` installed from a file, so this is the check that covers it. Releases up to 0.1.1 were signed while the project was at `see-tools/ngxsee`: for those, use that path in `--certificate-identity`.
+Use the tag of the release you downloaded in place of `v0.1.0`. Releases are built by the shared ttysee release workflow, so the signing identity is that workflow; the two `--certificate-github-workflow-*` options check that it ran for this repository and this tag. Older releases were signed by the repository's own workflow: if the command fails for one of those, use `--certificate-identity 'https://github.com/ttysee/ngxsee/.github/workflows/release.yml@refs/tags/<tag>'` without the two `--certificate-github-workflow-*` lines. `apt` does not check a `.deb` installed from a file, so this is the check that covers it. Releases up to 0.1.1 were signed while the project was at `see-tools/ngxsee`: for those, use that path in `--certificate-identity`.
 
 ## Development
 

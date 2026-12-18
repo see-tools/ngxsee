@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ngxsee: see your nginx sites and certificates at a glance</title>
-<meta name="description" content="See your nginx sites and certificates at a glance. It only reads. A terminal UI for nginx on a Linux host or in a Docker container: every site, where it sends traffic and when its certificate expires.">
+<meta name="description" content="See your nginx sites and certificates at a glance. Nothing changes unless you say so. A terminal UI for nginx on a Linux host or in a Docker container: every site, where it sends traffic and when its certificate expires.">
 <meta property="og:title" content="ngxsee: nginx in your terminal">
-<meta property="og:description" content="Every site, its backend and the days left on its certificate. It only reads.">
+<meta property="og:description" content="Every site, its backend and the days left on its certificate. Nothing changes unless you say so.">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E1A14'/%3E%3Cpath d='M7 21h3l3-9 4 12 3-8 2 5h3' fill='none' stroke='%232DB36A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
@@ -80,7 +80,7 @@ footer .links{display:flex;gap:22px;flex-wrap:wrap}
   <main>
     <section class="hero">
       <h1>See your nginx sites and certificates at a glance.</h1>
-      <p class="lede"><strong>It only reads.</strong> Every site, where its traffic goes, when its certificate expires and what needs attention, on one screen. It writes nothing, does not run nginx and makes no network connections. Works with nginx on a Linux host or in a Docker container.</p>
+      <p class="lede"><strong>It reads by default.</strong> Every site, where its traffic goes, when its certificate expires and what needs attention, on one screen. It writes nothing, does not run nginx and makes no network connections, unless you start it with <code>--manage</code> to enable or disable a site. Works with nginx on a Linux host or in a Docker container.</p>
       <div class="install">
         <code id="cmd">curl -fsSL https://raw.githubusercontent.com/ttysee/ngxsee/main/install.sh | sh</code>
         <button type="button" id="copy" aria-label="Copy the install command">Copy</button>
@@ -108,9 +108,9 @@ footer .links{display:flex;gap:22px;flex-wrap:wrap}
     </section>
 
     <ul class="facts">
-      <li>It only opens and reads files. No option, key or mode writes anything; a test presses every key and compares the files.</li>
+      <li>By default it only opens and reads files; a test presses every key and compares the files. With <code>--manage</code> it creates or removes links in <code>sites-enabled</code>, never edits a file, checks with <code>nginx -t</code>, undoes a change nginx refuses and reloads only when you say so.</li>
       <li>Certificates are checked by reading the certificate file, never the private key and never by connecting to the site.</li>
-      <li>It does not run nginx and makes no network connections. Only with <code>-d</code> it runs <code>docker ps</code> and <code>docker inspect</code>, both read-only.</li>
+      <li>It makes no network connections. Without <code>--manage</code> it does not run nginx; only with <code>-d</code> it runs <code>docker ps</code> and <code>docker inspect</code>, both read-only.</li>
       <li>It warns about certificates that expire or do not match the name, <code>ssl</code> without a certificate, duplicate server names and sites that are not enabled. <code>nginx -t</code> remains the judge of whether a configuration works.</li>
       <li>Written in Go. Linux only. MIT licence. Releases are signed; the README shows how to check them.</li>
     </ul>

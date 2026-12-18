@@ -11,3 +11,10 @@ permissions:
 jobs:
   ci:
     uses: ttysee/.github/.github/workflows/ci-go.yml@main
+    with:
+      # Enable and disable a site, and refuse a broken one, with a real nginx -t.
+      extra-test: |
+        sudo apt-get update -qq
+        sudo apt-get install -y nginx-core || sudo apt-get install -y nginx
+        go test -c -tags integration -o /tmp/manage.test ./internal/manage
+        sudo /tmp/manage.test -test.run Integration -test.v

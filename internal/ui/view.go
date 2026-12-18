@@ -33,7 +33,9 @@ func (m Model) View() string {
 		return lipgloss.NewStyle().Width(max(m.width, 1)).Render(text)
 	}
 	var body string
-	if m.helping {
+	if m.dlg != nil {
+		body = m.dialogView(m.width, m.bodyHeight())
+	} else if m.helping {
 		body = m.helpView(m.width, m.bodyHeight())
 	} else {
 		body = m.panels()
@@ -54,6 +56,9 @@ func (m Model) bodyHeight() int {
 }
 
 func (m Model) footerView() string {
+	if m.busy != "" {
+		return styleWarn.Render(truncate(" "+m.busy+" (keys wait until it is done)", m.width))
+	}
 	if m.searching {
 		return styleWarn.Render(truncate(" search: "+printable(m.filter)+"▏  (Enter keeps it, Esc clears it)", m.width))
 	}
@@ -67,7 +72,14 @@ func (m Model) keyBar() string {
 	if m.helping {
 		return hint("↑↓", "scroll") + hint("esc", "close help") + hint("q", "close")
 	}
-	hints := []string{hint("↑↓", "select"), hint("/", "search"), hint("a", "attention"), hint("s", "sort"), hint("r", "reload")}
+	if m.dlg != nil {
+		return ""
+	}
+	hints := []string{hint("↑↓", "select")}
+	if m.mgr != nil {
+		hints = append(hints, hint("e", "enable"), hint("d", "disable"), hint("t", "nginx -t"), hint("R", "reload nginx"))
+	}
+	hints = append(hints, hint("/", "search"), hint("f", "attention"), hint("s", "sort"), hint("r", "read again"))
 	tail := hint("?", "help") + hint("q", "quit")
 	line := ""
 	for _, h := range hints {
@@ -120,10 +132,14 @@ func (m Model) visibleRows() int {
 }
 
 func (m Model) summaryTitle() string {
-	if m.source != "" {
-		return "ngxsee · read-only · " + printable(m.source)
+	mode := "read-only"
+	if m.mgr != nil {
+		mode = "manage"
 	}
-	return "ngxsee · read-only"
+	if m.source != "" {
+		return "ngxsee · " + mode + " · " + printable(m.source)
+	}
+	return "ngxsee · " + mode
 }
 
 func (m Model) summaryLines(width int) []string {
@@ -356,8 +372,8 @@ type extraPanel struct {
 	lines []string
 }
 
-// rightColumn is the details and, below them, what needs attention and the
-// certificates, as far as the height allows.
+// rightColumn is the details and, below them, what needs attention, the
+// certificates and the events, as far as the height allows.
 func (m Model) rightColumn(width, height int) string {
 	lines := m.detailLines(width - 2)
 	own := min(max(len(lines)+2, minDetails), height)
@@ -365,6 +381,9 @@ func (m Model) rightColumn(width, height int) string {
 	extras := []extraPanel{
 		{"Needs attention", m.attentionLines(width-2, maxNotice)},
 		{"Certificates · soonest first", m.certLines(width-2, 12)},
+	}
+	if n := len(m.events); n > 0 {
+		extras = append(extras, extraPanel{"Events · since ngxsee started", m.eventLines(width-2, min(n, 8))})
 	}
 	var shown []extraPanel
 	var heights []int
@@ -450,6 +469,20 @@ func (m Model) certLines(width, limit int) []string {
 		}
 		w := max(width-2-len(right)-2, 6)
 		out = append(out, " "+pad(printable(name), w, false)+" "+st.Render(pad(right, len(right), true)))
+	}
+	return out
+}
+
+// eventLines lists what changed while ngxsee was watching, newest first.
+func (m Model) eventLines(width, n int) []string {
+	var out []string
+	for i := len(m.events) - 1; i >= 0 && len(out) < n; i-- {
+		e := m.events[i]
+		st := styleDim
+		if e.warn {
+			st = styleWarn
+		}
+		out = append(out, " "+styleDim.Render(e.at.Local().Format("15:04:05"))+" "+st.Render(truncate(printable(e.text), max(width-11, 4))))
 	}
 	return out
 }

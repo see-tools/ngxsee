@@ -1,7 +1,7 @@
 //go:build linux
 
 // ngxsee is a terminal UI: see your nginx sites and certificates at a glance.
-// It only reads files. It never changes anything.
+// It only reads files, unless it is started with --manage.
 package main
 
 import (
@@ -18,6 +18,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ttysee/ngxsee/internal/docker"
+	"github.com/ttysee/ngxsee/internal/manage"
 	"github.com/ttysee/ngxsee/internal/nginx"
 	"github.com/ttysee/ngxsee/internal/ui"
 )
@@ -26,7 +27,8 @@ var version = "dev"
 
 const defaultConfig = "/etc/nginx/nginx.conf"
 
-const usageText = `ngxsee - see your nginx sites and certificates at a glance. It only reads.
+const usageText = `ngxsee - see your nginx sites and certificates at a glance.
+Nothing changes unless you say so.
 
 Usage:
   ngxsee [flags] [path]
@@ -38,6 +40,8 @@ Examples:
   ngxsee -d                    nginx in Docker: pick the container from a list
   ngxsee --status              print one reading and exit (--json for scripts)
   ngxsee --check >/dev/null    for cron and scripts: the exit status says if all is well
+  sudo ngxsee -m               enable and disable sites, run nginx -t, reload nginx
+  sudo ngxsee -dm              the same for nginx in Docker
 
 Docker:
   -d, --docker       nginx runs in a Docker container: pick it from a list; ngxsee finds
@@ -47,7 +51,10 @@ Docker:
                      it can be given several times (not needed with -d)
 
 What ngxsee does:
-  (nothing)          shows the dashboard
+  (nothing)          shows the dashboard; it only reads
+  -m, --manage       also allows enabling and disabling sites (links in sites-enabled),
+                     nginx -t and reloading nginx, each after you confirm it
+                     (-dm means -d -m); there is no way to switch it on later
       --status       prints the state once and exits, without the dashboard
       --json         the same as JSON for scripts (implies --status)
       --check        --status, and the exit status tells: 0 no warnings, 1 warnings,
@@ -57,9 +64,11 @@ Other:
   -h, --help         show this help
       --version      print the version and exit
 
-ngxsee only reads files. It writes nothing, does not run nginx and makes no
-network connections. Only with -d it runs docker ps and docker inspect, nothing
-else. nginx -t remains the judge of whether a configuration works.
+Without -m, ngxsee only reads files. It writes nothing, does not run nginx and
+makes no network connections. Only with -d it runs docker ps and docker inspect.
+With -m it never edits a file: it creates or removes a link in sites-enabled,
+checks with nginx -t (undoing the change if that fails) and reloads nginx only
+when you say so. In Docker it runs nginx through docker exec.
 In the dashboard, press ? for the keys and what the panels mean.
 
 Notes:
@@ -75,6 +84,7 @@ type options struct {
 	version      bool
 	maps         []nginx.Mapping
 	docker       bool
+	manage       bool
 	container    string
 	pathGiven    bool
 }
@@ -97,8 +107,8 @@ func (f mapFlag) Set(v string) error {
 	return nil
 }
 
-func parseArgs(args []string) (options, error) {
-	var o options
+// newFlagSet declares every flag; the help test reads the same list.
+func newFlagSet(o *options) *flag.FlagSet {
 	fs := flag.NewFlagSet("ngxsee", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.BoolVar(&o.status, "status", false, "")
@@ -109,13 +119,27 @@ func parseArgs(args []string) (options, error) {
 	fs.BoolVar(&o.docker, "docker", false, "")
 	fs.BoolVar(&o.docker, "d", false, "") // short name of --docker
 	fs.StringVar(&o.container, "container", "", "")
-	if err := fs.Parse(args); err != nil {
+	fs.BoolVar(&o.manage, "manage", false, "")
+	fs.BoolVar(&o.manage, "m", false, "") // short name of --manage
+	return fs
+}
+
+func parseArgs(args []string) (options, error) {
+	var o options
+	fs := newFlagSet(&o)
+	if err := fs.Parse(splitShort(args)); err != nil {
 		return o, err
 	}
 	if o.container != "" && !o.docker {
 		return o, errors.New("--container requires --docker")
 	}
 	o.status = o.status || o.json || o.check
+	if o.status && o.manage {
+		return o, errors.New("--status, --json and --check only read; they cannot be combined with --manage")
+	}
+	if o.manage && len(o.maps) > 0 && !o.docker {
+		return o, errors.New("--manage with --map needs -d: ngxsee must know the container to run nginx -t in")
+	}
 	if fs.NArg() > 1 {
 		return o, fmt.Errorf("unexpected argument %q: flags go before the path, e.g. ngxsee --json /etc/nginx", fs.Arg(1))
 	}
@@ -125,6 +149,25 @@ func parseArgs(args []string) (options, error) {
 		o.path = defaultConfig
 	}
 	return o, nil
+}
+
+// splitShort turns "-dm" into "-d", "-m". Only the yes/no short flags can be
+// joined; anything else is left for the flag package to judge.
+func splitShort(args []string) []string {
+	var out []string
+	for i, a := range args {
+		if a == "--" { // nothing after this is a flag
+			return append(out, args[i:]...)
+		}
+		if len(a) > 2 && a[0] == '-' && a[1] != '-' && strings.Trim(a[1:], "dm") == "" {
+			for _, c := range a[1:] {
+				out = append(out, "-"+string(c))
+			}
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 func main() {
@@ -147,7 +190,7 @@ func main() {
 	if runtime.GOOS != "linux" {
 		fatal(errors.New("ngxsee supports Linux only"))
 	}
-	source := ""
+	source, container := "", ""
 	if !o.docker && explicitPath(o) == "" && !fileExists(defaultConfig) {
 		// Nothing here. nginx may be in a container, but ngxsee starts docker
 		// only when asked: ask, on a terminal; elsewhere say what to type.
@@ -175,7 +218,7 @@ func main() {
 		if err != nil {
 			fatal(err)
 		}
-		o.path, o.maps, source = path, append(maps, o.maps...), "docker: "+c.Name
+		o.path, o.maps, source, container = path, append(maps, o.maps...), "docker: "+c.Name, c.Name
 	}
 	if o.status {
 		warns, err := ui.Status(o.path, o.json, os.Stdout, source, o.maps...)
@@ -187,9 +230,29 @@ func main() {
 		}
 		return
 	}
-	if _, err := tea.NewProgram(ui.New(o.path, o.maps...).WithSource(source), tea.WithAltScreen()).Run(); err != nil {
+	model := ui.New(o.path, o.maps...).WithSource(source)
+	if o.manage {
+		conf, err := mainFile(o.path)
+		if err != nil {
+			fatal(err)
+		}
+		model = model.WithManager(ui.Manager{Nginx: manage.Nginx{Container: container, Main: conf, Run: manage.Exec}})
+	}
+	if _, err := tea.NewProgram(model, tea.WithAltScreen()).Run(); err != nil {
 		fatal(err)
 	}
+}
+
+// mainFile is the main configuration file for path, a file or a directory.
+func mainFile(path string) (string, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if st.IsDir() {
+		path = filepath.Join(path, "nginx.conf")
+	}
+	return filepath.Abs(path)
 }
 
 // withDocker switches to Docker mode after the user said yes. The default path

@@ -2,23 +2,23 @@
 
 # ngxsee
 
-**See your nginx sites and certificates at a glance. It only reads.**
+**See your nginx sites and certificates at a glance. Nothing changes unless you say so.**
 
 [![CI](https://github.com/ttysee/ngxsee/actions/workflows/ci.yml/badge.svg)](https://github.com/ttysee/ngxsee/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ttysee/ngxsee?sort=semver&color=2DB36A)](https://github.com/ttysee/ngxsee/releases)
 [![License: MIT](https://img.shields.io/github/license/ttysee/ngxsee?color=2DB36A)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/ttysee/ngxsee?color=2DB36A)](go.mod)
 ![Platform: Linux](https://img.shields.io/badge/platform-linux-2DB36A)
-![Mode: read-only](https://img.shields.io/badge/mode-read--only-2DB36A)
+![Default mode: read-only](https://img.shields.io/badge/default-read--only-2DB36A)
 [![Signed releases](https://img.shields.io/badge/releases-signed%20with%20cosign-2DB36A)](#verifying-a-download)
 
-[Quick start](#quick-start) · [Principles](#principles) · [Install](#install) · [Usage](#usage) · [nginx in Docker](#nginx-in-docker) · [Limitations](#limitations)
+[Quick start](#quick-start) · [Principles](#principles) · [Install](#install) · [Usage](#usage) · [nginx in Docker](#nginx-in-docker) · [Modes](#modes) · [What ngxsee changes](#what-ngxsee-changes) · [Limitations](#limitations)
 
 <img src="docs/demo.gif" alt="ngxsee: a list of sites with the days left on each certificate, the selected site's details, what needs attention and the certificates sorted by expiry" width="860">
 
 </div>
 
-A Linux terminal UI that reads your nginx configuration and shows every site, where its traffic goes and when its certificate expires. It writes nothing, does not run nginx and makes no network connections.
+A Linux terminal UI that reads your nginx configuration and shows every site, where its traffic goes and when its certificate expires. It only reads, unless you start it with `--manage`: then it can enable and disable sites, run `nginx -t` and reload nginx, each after you confirm it.
 
 ## At a glance
 
@@ -30,6 +30,8 @@ A Linux terminal UI that reads your nginx configuration and shows every site, wh
 | What is wrong? | Expiring, expired or unreadable certificates, a certificate that does not match the name, `ssl` without a certificate, duplicate server names, sites that are not enabled, a log directory that does not exist |
 | Is nginx in Docker? | `sudo ngxsee -d`: pick the container, and the files are found from its mounts |
 | Where does a site write its logs? | The `access_log` and `error_log` of the site, and whether the file and its directory exist (a log is never opened) |
+| What changed while I was looking? | *Events*: sites added or gone, certificates renewed or replaced, files read or no longer read, since ngxsee started |
+| Can I enable or disable a site? | Yes, but only if you start it with `-m`. It links or unlinks the file in `sites-enabled`, checks with `nginx -t`, undoes the change if that fails, and reloads nginx only when you say so |
 | Can I use it in a script? | `--status` for a table, `--json` for scripts, `--check` for cron: the exit status says if anything is wrong |
 
 ## Quick start
@@ -39,12 +41,20 @@ curl -fsSL https://raw.githubusercontent.com/ttysee/ngxsee/main/install.sh | sh 
 ngxsee                                                                                  # look at /etc/nginx/nginx.conf
 sudo ngxsee                                                                             # also read certificates only root can read
 sudo ngxsee -d                                                                          # nginx in Docker: pick the container
+sudo ngxsee -m                                                                          # enable and disable sites, nginx -t, reload
 ```
+
+- The default is a read-only overview: ngxsee shows the state and writes nothing.
+- Changes are available only with `--manage` (`-m`); `-dm` is the same for nginx in Docker.
+- ngxsee never edits a file: it only creates or removes links in `sites-enabled`.
+- Docker containers are selected explicitly, never silently chosen.
 
 ## Principles
 
-- **It looks; it does not change.** There is no option, key or mode that writes anything. A test presses every key and compares the files.
-- **It does not run nginx or use the network.** It reads files. Without `--docker` (or your answer `y` when ngxsee asks whether nginx runs in Docker) it starts no program at all; with `--docker` it runs `docker ps` and `docker inspect`, both read-only. A test checks that nothing else can be run. Certificates are checked by reading the certificate file, not by connecting to the site.
+- **It looks; it does not change.** Without `--manage`, there is no key that writes anything. A test presses every key and compares the files.
+- **You switch management on, not the program.** `--manage` is given at launch; there is no key that turns it on later. Every change is confirmed, and disabling a site asks you to type its name.
+- **It never edits your files.** Enabling a site creates a link in `sites-enabled`, disabling removes it; the file in `sites-available` stays as it is. After each change `nginx -t` checks the configuration, and if it fails, the change is undone. nginx is reloaded only when you say so. [What ngxsee changes](#what-ngxsee-changes) lists every action.
+- **It does not use the network.** Without `--manage` it starts no program at all, except `docker ps` and `docker inspect` with `--docker` (or your answer `y` when ngxsee asks whether nginx runs in Docker). A test checks that nothing else can be run. Certificates are checked by reading the certificate file, not by connecting to the site.
 - **It never reads private keys.** It opens the file named by `ssl_certificate`, never `ssl_certificate_key`.
 - **An overview, not monitoring.** It shows the state now. It keeps no history, has no background service and sends no alerts.
 - **Honest limits.** [Limitations](#limitations) says what it does not do. `nginx -t` is still the judge of whether a configuration works.
@@ -80,6 +90,8 @@ ngxsee --status                 # print one reading and exit
 ngxsee -d                       # nginx in Docker, pick the container
 ngxsee --json                   # the same as JSON, for scripts
 ngxsee --check >/dev/null       # exit status 0 if there are no warnings, 1 if there are
+sudo ngxsee --manage            # enable and disable sites, nginx -t, reload nginx
+sudo ngxsee -dm                 # the same for nginx in Docker (-d -m)
 ```
 
 ### nginx in Docker
@@ -139,8 +151,74 @@ It prints the same table as `--status` (`--check --json` prints the JSON), so re
   - files in `sites-available` that are not enabled;
   - parts of the configuration that could not be read (a missing include, a file that is too large).
 - **Certificates:** the certificates in use, the one that expires first on top.
+- **Events** (only when there are some): what changed since ngxsee started: sites added or gone, certificates renewed, replaced or unreadable, files that are read now or no longer, and the changes you made with `--manage`. They are kept in memory only.
 
-Keys: `↑↓` select, `/` search (name, address, backend, file; Enter keeps it, Esc clears it), `a` show only the sites that need attention (again: all; Esc clears it), `s` change the order (file, name, expiry), `r` read again, `?` help, `q` quit. The files are read again every 5 seconds and the selection stays on the same site.
+The files are read again every 5 seconds and the selection stays on the same site. The keys are listed under [Keys](#keys).
+
+## Modes
+
+### Overview (default, read-only)
+
+Everything above. The keys that change things are not registered in this mode, and the title says `read-only`.
+
+### Manager (`--manage`)
+
+The title says `manage`, and four more keys work:
+
+- `e` lists the files in `sites-available` that are not enabled; choose one and confirm with `y`.
+- `d` disables the file of the selected site. Every site in that file is listed, and you type the file's name to confirm.
+- `t` runs `nginx -t` and shows what it says.
+- `R` reloads nginx, after `nginx -t` passes; it asks first.
+
+After `e` or `d`, `nginx -t` runs at once. If it fails, the change is undone and its output is shown. If it passes, ngxsee asks whether to reload nginx now; nothing is reloaded without your `y`.
+
+## What ngxsee changes
+
+Without `--manage`, nothing. With `--manage`, only these actions change anything, each after you confirm it:
+
+| Action | Files | nginx |
+|--------|-------|-------|
+| Enable site (`e`) | creates the link `sites-enabled/<name>` → `sites-available/<name>` | runs `nginx -t`; on failure the link is removed again |
+| Disable site (`d`) | removes the link `sites-enabled/<name>`; the file it points to stays | runs `nginx -t`; on failure the link is put back as it was |
+| Check (`t`) | none | runs `nginx -t` |
+| Reload (`R`, or `y` after a change) | none | runs `nginx -t`, then `systemctl reload nginx` (when nginx is a systemd service) or `nginx -s reload` |
+
+No file is ever written, edited or deleted: only links in `sites-enabled` are created and removed, so there is nothing to back up. A file in `sites-enabled` that is not a link, and sites written straight into `nginx.conf` or `conf.d/`, cannot be disabled; ngxsee says so instead of moving files.
+
+On this machine `nginx -t -c <main file>` checks the configuration ngxsee shows, and a reload is offered only for `/etc/nginx/nginx.conf`, the one the nginx service uses. For a copy of a configuration somewhere else, reload nginx yourself. In Docker mode `nginx -t` and the reload run with `docker exec <container> nginx …`, and a new link points to the path inside the container (`/etc/nginx/sites-available/<name>`), so that nginx there can follow it. `--manage` with `--map` needs `-d`, because ngxsee must know the container.
+
+## Protection against mistakes
+
+- Disabling a site requires typing the name of its file, and the question lists every site in that file.
+- After every change `nginx -t` runs; a configuration it refuses is undone at once.
+- nginx is never reloaded without a `y`, and a reload runs `nginx -t` first.
+- A question is cancelled if its site disappears while the question is open, and a link that changed since you saw it is not touched.
+- Only one ngxsee can change a `sites-enabled` directory at a time.
+- A dropped SSH session (`SIGHUP`) does not stop a change half way.
+- While a change runs, keys wait; it cannot be interrupted half way.
+- As root, `nginx`, `systemctl` and `docker` are looked up only in the system directories, never in your `PATH`.
+- Names, paths and output read from files and programs are drawn with control characters replaced by `?`, so a file cannot send commands to your terminal.
+
+## Screen
+
+The summary and the site list are on the left, the selected site's details on the right, with *Needs attention*, *Certificates* and *Events* below them as far as the height allows. Below 80 columns the panels are stacked.
+
+## Keys
+
+| Key | Overview | Manager |
+|-----|---------|---------|
+| ↑/↓, j/k | Select site | Select site |
+| PgUp/PgDn, g/G | Page / jump | Page / jump |
+| ? or h | Help | Help |
+| / | Search | Search |
+| f | Only sites that need attention (`a` works too) | Only sites that need attention |
+| s | Change the order | Change the order |
+| r | Read the files again | Read the files again |
+| q | Quit | Quit |
+| e | — | Enable a site |
+| d | — | Disable a site |
+| t | — | Run `nginx -t` |
+| R | — | Reload nginx |
 
 ## What ngxsee reads
 
@@ -151,6 +229,7 @@ Limits keep a broken or hostile configuration from running away: 5 MiB per file,
 ## Limitations
 
 - Linux only.
+- `--manage` enables and disables sites only through links in `sites-enabled` (the Debian and Ubuntu layout). It does not edit server blocks, certificates or `conf.d/`.
 - In Docker mode it reads the copies of the files that the container mounts from this machine. Files that exist only inside the image (such as `/etc/nginx/mime.types`) are not read; ngxsee says so in a note.
 - It reads the files; it does not ask nginx. It does not know whether nginx is running, which configuration it loaded, or whether it accepts it. Use `nginx -t` for that.
 - Paths with variables (`ssl_certificate /etc/ssl/$host.crt;`) are not followed. Logs are the same: relative paths and paths with variables are not checked, and neither are `off`, `stderr`, `syslog:`, `memory:` and `/dev/...`.
@@ -185,11 +264,9 @@ make check
 make cover
 ```
 
-Tests use temporary configurations and generated certificates; they need no root and no nginx.
+`make integration` enables and disables a site with a real `nginx -t`, and checks that a site nginx refuses is undone (needs root and nginx). CI runs it too.
 
-## See also
-
-[wgsee](https://github.com/ttysee/wgsee): the same idea for a WireGuard server.
+The other tests use temporary configurations, generated certificates and a fake nginx; they need no root and no nginx.
 
 ## Part of ttysee
 

@@ -85,10 +85,18 @@ func (c *Config) problem(file string, line int, format string, a ...any) {
 // readFile parses one file and expands its includes. The main file's errors are
 // returned; those of included files are collected as problems.
 func (c *Config) readFile(path string, depth int, active map[string]bool) ([]Directive, error) {
+	return c.readFileAs(path, path, depth, active)
+}
+
+// readFileAs reads the file at open and names it path: in Docker mode a link
+// in sites-enabled points to a path inside the container, and the file is
+// read where that path is mounted on this machine, but it is still the link
+// through which nginx reads it.
+func (c *Config) readFileAs(path, open string, depth int, active map[string]bool) ([]Directive, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("includes are nested more than %d levels", maxDepth)
 	}
-	real, err := filepath.EvalSymlinks(path)
+	real, err := filepath.EvalSymlinks(open)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +106,7 @@ func (c *Config) readFile(path string, depth int, active map[string]bool) ([]Dir
 	if len(c.Files) >= maxFiles {
 		return nil, fmt.Errorf("more than %d files", maxFiles)
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(open)
 	if err != nil {
 		return nil, err
 	}
@@ -170,11 +178,12 @@ func (c *Config) expand(dirs []Directive, depth int, active map[string]bool) []D
 			continue
 		}
 		for _, m := range matches { // Glob returns them sorted, as nginx reads them
-			st, err := os.Stat(m)
+			open := c.linkOnHost(m)
+			st, err := os.Stat(open)
 			if err != nil || st.IsDir() {
 				continue
 			}
-			sub, err := c.readFile(m, depth+1, active)
+			sub, err := c.readFileAs(m, open, depth+1, active)
 			if err != nil {
 				c.problem(m, 0, "%v", err)
 				continue
@@ -380,6 +389,48 @@ func (c *Config) mapped(p string) (string, bool) {
 		}
 	}
 	return p, false
+}
+
+// linkOnHost follows a link that points to an absolute path inside the
+// container (sites-enabled/x -> /etc/nginx/sites-available/x) to where that
+// path is mounted on this machine. Anything else is returned as it is.
+func (c *Config) linkOnHost(p string) string {
+	if len(c.Maps) == 0 {
+		return p
+	}
+	t, err := os.Readlink(p)
+	if err != nil || !filepath.IsAbs(t) {
+		return p
+	}
+	if _, err := os.Stat(p); err == nil {
+		return p // the link works on this machine as well
+	}
+	if m, ok := c.mapped(t); ok {
+		return m
+	}
+	return p
+}
+
+// Unmap is the reverse of a mapping: the path nginx sees for a path on this
+// machine. Without mappings that is the same path. It reports false when no
+// mapping covers the path, so nginx in the container cannot see it.
+func (c *Config) Unmap(p string) (string, bool) {
+	if len(c.Maps) == 0 {
+		return p, true
+	}
+	best := -1
+	for i, m := range c.Maps {
+		if p == m.To || strings.HasPrefix(p, strings.TrimSuffix(m.To, "/")+"/") {
+			if best < 0 || len(m.To) > len(c.Maps[best].To) {
+				best = i
+			}
+		}
+	}
+	if best < 0 {
+		return "", false
+	}
+	m := c.Maps[best]
+	return filepath.Join(m.From, strings.TrimPrefix(p, m.To)), true
 }
 
 // Resolve turns a path written in the configuration into the path to read.

@@ -11,7 +11,7 @@ It lists the sites (every server block of http and stream),
 where their traffic goes, the days each certificate has left,
 the log files they write to, and what needs attention.
 .PP
-It only reads files.
+By default it only reads files.
 It writes nothing, does not run nginx, does not talk to nginx and makes no network connections.
 Only with \fB\-d\fR it runs
 .B docker ps
@@ -21,6 +21,10 @@ nothing else.
 It does not check whether nginx is running or accepts the configuration:
 .B "nginx \-t"
 remains the judge of that.
+.PP
+Started with \fB\-m\fR, it can also enable and disable sites, run
+.B "nginx \-t"
+and reload nginx; see MANAGE.
 .PP
 .I path
 is the main configuration file or a directory with an nginx.conf in it.
@@ -50,6 +54,13 @@ By hand: what nginx sees as path A is at path B on this machine.
 It can be given several times.
 It is not needed with \fB\-d\fR.
 .TP
+.BR \-m ", " \-\-manage
+Allow enabling and disabling sites, nginx \-t and reloading nginx, each after you confirm it.
+It is given at launch; there is no key that turns it on later.
+\fB\-dm\fR is \fB\-d \-m\fR.
+It cannot be combined with \fB\-\-status\fR, \fB\-\-json\fR or \fB\-\-check\fR,
+and with \fB\-\-map\fR it needs \fB\-d\fR.
+.TP
 .B \-\-version
 Print the version and exit.
 .TP
@@ -65,10 +76,11 @@ Select a site.
 Search by name, address, backend or file.
 Enter keeps the search, Esc clears it.
 .TP
-.B a
+.B f
 Show only the sites that a line of "needs attention" is about.
 Pressing it again shows all sites.
 Esc clears this filter and the search.
+\fBa\fR does the same.
 .TP
 .B s
 Change the order: file order, name, expiry.
@@ -76,6 +88,18 @@ Change the order: file order, name, expiry.
 .B r
 Read the files again now.
 They are also read every 5 seconds.
+.TP
+.B e
+With \fB\-m\fR: enable a site from sites-available.
+.TP
+.B d
+With \fB\-m\fR: disable the file of the selected site; type its name to confirm.
+.TP
+.B t
+With \fB\-m\fR: run nginx \-t and show its output.
+.TP
+.B R
+With \fB\-m\fR: reload nginx, after nginx \-t passes.
 .TP
 .B "? or h"
 Help.
@@ -107,6 +131,28 @@ There are warnings.
 The configuration could not be read, or the command line is wrong.
 .PP
 \fB\-\-status\fR and \fB\-\-json\fR alone always exit with 0 when they could read the configuration.
+.SH MANAGE
+With \fB\-m\fR ngxsee never edits a file.
+Enabling a site creates a link in sites-enabled to the file in sites-available;
+disabling it removes the link and leaves the file.
+A file in sites-enabled that is not a link, and sites written in nginx.conf or conf.d, are not changed.
+.PP
+While a change runs, the sites-enabled directory is locked against another ngxsee,
+and a dropped SSH session (SIGHUP) waits until it is done.
+Then
+.B "nginx \-t"
+checks the configuration; if it fails, the change is undone and its output is shown.
+nginx is reloaded only when you answer y:
+.B "systemctl reload nginx"
+when nginx runs as a systemd service, otherwise
+.BR "nginx \-s reload" .
+On this machine a reload is offered only for /etc/nginx/nginx.conf.
+In Docker mode nginx is run with
+.B "docker exec"
+in the chosen container, and a new link points to the path inside the container.
+.PP
+nginx, systemctl and docker are looked up only in
+/usr/local/sbin, /usr/local/bin, /usr/sbin, /usr/bin, /sbin, /bin and /snap/bin.
 .SH LOGS
 For every site ngxsee shows its access_log and error_log (also those of its locations,
 and those it inherits).
@@ -128,6 +174,9 @@ A configuration in another place.
 .TP
 .B sudo ngxsee \-d
 nginx in Docker: pick the container.
+.TP
+.B sudo ngxsee \-m
+Enable and disable sites, run nginx \-t and reload nginx.
 .TP
 .B ngxsee \-\-check >/dev/null || echo "nginx needs a look"
 In a cron job or a script.

@@ -101,3 +101,15 @@ func TestChangesIgnoresNil(t *testing.T) {
 		t.Fatal("no reading, no change")
 	}
 }
+
+// On a window of ordinary height the events must be visible even when the
+// certificates would fill the rest.
+func TestEventsShownBeforeCertificates(t *testing.T) {
+	p := fixture(t)
+	m := ready(t, p, 120, 30)
+	m.events = record(m.events, event{at: timeNow(), text: "certificate renewed: soon.test"})
+	v := m.View()
+	if !strings.Contains(v, "Events · since ngxsee started") || !strings.Contains(v, "certificate renewed") {
+		t.Fatalf("events must be on screen:\n%s", v)
+	}
+}

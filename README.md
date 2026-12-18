@@ -14,7 +14,7 @@
 
 [Quick start](#quick-start) · [Principles](#principles) · [Install](#install) · [Usage](#usage) · [nginx in Docker](#nginx-in-docker) · [Modes](#modes) · [What ngxsee changes](#what-ngxsee-changes) · [Limitations](#limitations)
 
-<img src="docs/demo.gif" alt="ngxsee: a list of sites with the days left on each certificate, the selected site's details, what needs attention and the certificates sorted by expiry" width="860">
+<img src="docs/demo.gif" alt="ngxsee --manage: a list of sites with the days left on each certificate, the selected site's details, what needs attention, and the events: a certificate renewed, a site enabled and nginx reloaded" width="860">
 
 </div>
 
@@ -201,7 +201,7 @@ On this machine `nginx -t -c <main file>` checks the configuration ngxsee shows,
 
 ## Screen
 
-The summary and the site list are on the left, the selected site's details on the right, with *Needs attention*, *Certificates* and *Events* below them as far as the height allows. Below 80 columns the panels are stacked.
+The summary and the site list are on the left, the selected site's details on the right, with *Needs attention*, *Events* and *Certificates* below them as far as the height allows. Below 80 columns the panels are stacked.
 
 ## Keys
 

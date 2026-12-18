@@ -510,10 +510,11 @@ func (r *Report) conflicts() {
 }
 
 // FindUnlinked lists the files in sites-available that nothing in
-// sites-enabled points to. It looks next to the main configuration file only.
+// sites-enabled points to. It looks in the nginx prefix only: next to the main
+// configuration file, or in the container's /etc/nginx when a mapping covers it.
 func (r *Report) FindUnlinked() {
-	avail := filepath.Join(r.Config.Prefix, "sites-available")
-	enabled := filepath.Join(r.Config.Prefix, "sites-enabled")
+	avail := r.Config.Resolve("sites-available")
+	enabled := r.Config.Resolve("sites-enabled")
 	files, err := os.ReadDir(avail)
 	if err != nil {
 		return

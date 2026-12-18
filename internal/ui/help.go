@@ -24,13 +24,18 @@ func helpSections() []helpSection {
 			{"PgUp PgDn", "page up and down"},
 			{"g  G", "first and last site"},
 			{"/", "search by name, address, backend or file (Enter keeps it, Esc clears it)"},
-			{"a", "show only the sites that need attention (a again shows all; Esc clears this and the search)"},
+			{"f", "show only the sites that need attention (f again shows all; Esc clears this and the search; a does the same)"},
 			{"s", "change the order: file order, name, expiry"},
 			{"r", "read the files again now"},
+			{"e", "with -m: enable a site from sites-available (asks first)"},
+			{"d", "with -m: disable the selected site's file in sites-enabled (type its name to confirm)"},
+			{"t", "with -m: run nginx -t and show what it says"},
+			{"R", "with -m: reload nginx (asks first; nginx -t runs before)"},
 			{"? h", "this help"},
 			{"q", "quit"},
 		}},
-		{title: "Read-only", note: "ngxsee only opens and reads files. It writes nothing, does not run nginx, does not talk to nginx and makes no network connections. Only when started with -d does it run docker ps and docker inspect, to find where a container's files are on this machine. It does not check whether nginx is running or whether it accepts the configuration: nginx -t is still the judge of that."},
+		{title: "Read-only (the default)", note: "ngxsee only opens and reads files. It writes nothing, does not run nginx, does not talk to nginx and makes no network connections. Only when started with -d does it run docker ps and docker inspect, to find where a container's files are on this machine. It does not check whether nginx is running or whether it accepts the configuration: nginx -t is still the judge of that."},
+		{title: "Manage (with -m)", note: "e, d, t and R exist only when ngxsee was started with -m. ngxsee never edits a file: enabling creates a link in sites-enabled, disabling removes it, and the file in sites-available stays. After each change nginx -t checks the configuration and, if it fails, the change is undone. nginx is reloaded only when you say so. In Docker, nginx is run with docker exec in the chosen container."},
 		{title: "The dot in front of a site", entries: []helpEntry{
 			{"● green", "certificate valid for 30 days or more"},
 			{"● yellow", "expires in less than 30 days"},
@@ -42,8 +47,9 @@ func helpSections() []helpSection {
 			{"Details", "names, ports, where the traffic goes, which file, the logs (only whether the file and its directory exist, never what is in them), the certificate"},
 			{"Needs attention", "certificates that expire, cannot be read or do not cover the name; two servers with the same name; files in sites-available that are not enabled; a directory for log files that does not exist; parts of the configuration that could not be read"},
 			{"Certificates", "the certificates in use, the one that expires first on top"},
+			{"Events", "what changed since ngxsee started: sites added or gone, certificates renewed, replaced or unreadable, files read or no longer read. Shown only when there are some"},
 		}},
-		{title: "Good to know", note: "The configuration is read from the main file you give (default /etc/nginx/nginx.conf) and every file it includes. Paths with variables are not followed. Certificate files are often readable only by root: run it with sudo to see them."},
+		{title: "Good to know", note: "The configuration is read from the main file you give (default /etc/nginx/nginx.conf) and every file it includes. Paths with variables are not followed. Certificate files are often readable only by root: run it with sudo to see them. The files are read again every 5 seconds (r reads them now); events are kept in memory only and start empty each time."},
 	}
 }
 

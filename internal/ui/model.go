@@ -1,4 +1,5 @@
-// Package ui is the terminal screen of ngxsee. It only reads.
+// Package ui is the terminal screen of ngxsee. It only reads, unless it was
+// given a Manager (ngxsee --manage); see manage.go.
 package ui
 
 import (
@@ -12,6 +13,8 @@ import (
 )
 
 const refreshEvery = 5 * time.Second
+
+var timeNow = time.Now
 
 type sortMode int
 
@@ -62,6 +65,11 @@ type Model struct {
 	helping   bool
 	helpTop   int
 	note      string
+	events    []event // what changed while ngxsee was watching, newest last
+
+	mgr  *Manager // nil: read-only, and the keys that change things do not exist
+	dlg  *dialog  // the open question or answer of --manage
+	busy string   // what --manage is doing right now; keys wait until it is done
 
 	width, height int
 	ready         bool
@@ -115,7 +123,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.fetch(), tick())
 	case loadedMsg:
 		m.apply(msg)
+	case doneMsg:
+		m.busy = ""
+		m = m.result(msg)
+		return m, m.fetch()
+	case nginxMsg:
+		m.busy = ""
+		return m.nginxResult(msg), nil
 	case tea.KeyMsg:
+		if m.busy != "" {
+			return m, nil // a change is running: it is not interrupted
+		}
 		if m.ready && m.tooSmall() {
 			if k := msg.String(); k == "q" || k == "ctrl+c" {
 				return m, tea.Quit
@@ -123,6 +141,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		switch {
+		case m.dlg != nil:
+			return m.dialogKey(msg)
 		case m.searching:
 			return m.searchKey(msg)
 		case m.helping:
@@ -149,11 +169,11 @@ func (m Model) listKey(k tea.KeyMsg) (Model, tea.Cmd) {
 			m.filter, m.attention = "", false
 			m.rebuild()
 		}
-	case "a":
+	case "f", "a": // f as in wgsee; a is the older name and keeps working
 		m.attention = !m.attention
 		m.note = "showing all sites"
 		if m.attention {
-			m.note = "showing only sites that need attention (a shows all again)"
+			m.note = "showing only sites that need attention (f shows all again)"
 		}
 		m.rebuild()
 	case "s":
@@ -175,6 +195,10 @@ func (m Model) listKey(k tea.KeyMsg) (Model, tea.Cmd) {
 		m.moveTo(0)
 	case "end", "G":
 		m.moveTo(len(m.rows) - 1)
+	default:
+		if m, cmd, ok := m.manageKey(k.String()); ok {
+			return m, cmd
+		}
 	}
 	return m, nil
 }
@@ -212,13 +236,21 @@ func (m Model) searchKey(k tea.KeyMsg) (Model, tea.Cmd) {
 // apply takes in a reading and keeps the selection on the same site.
 func (m *Model) apply(l loadedMsg) {
 	if l.err != nil {
+		if m.err == nil && m.report != nil {
+			m.events = record(m.events, event{at: time.Now(), warn: true, text: "the configuration cannot be read"})
+		}
 		m.err = l.err
 		if m.note == "reading again…" {
 			m.note = ""
 		}
 		return
 	}
+	if m.err != nil && m.report != nil {
+		m.events = record(m.events, event{at: l.report.At, text: "the configuration can be read again"})
+	}
+	m.events = record(m.events, changes(m.report, l.report)...)
 	m.err, m.report = nil, l.report
+	m.dialogStillValid(l.report)
 	if m.note == "reading again…" {
 		m.note = "read " + l.report.At.Format("15:04:05")
 	}

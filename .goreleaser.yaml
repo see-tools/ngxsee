@@ -26,7 +26,7 @@ nfpms:
     file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Arch }}"
     maintainer: maksim-chmel <maksim-chmel@users.noreply.github.com>
     homepage: https://github.com/ttysee/ngxsee
-    description: See your nginx sites and certificates at a glance. It only reads.
+    description: See your nginx sites and certificates at a glance. Nothing changes unless you say so.
     license: MIT
     section: httpd
     priority: optional

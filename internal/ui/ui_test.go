@@ -95,6 +95,18 @@ func key(m Model, s string) Model {
 		k = tea.KeyMsg{Type: tea.KeyEnter}
 	case "pgdown":
 		k = tea.KeyMsg{Type: tea.KeyPgDown}
+	case "pgup":
+		k = tea.KeyMsg{Type: tea.KeyPgUp}
+	case "home":
+		k = tea.KeyMsg{Type: tea.KeyHome}
+	case "end":
+		k = tea.KeyMsg{Type: tea.KeyEnd}
+	case "backspace":
+		k = tea.KeyMsg{Type: tea.KeyBackspace}
+	case "ctrl+u":
+		k = tea.KeyMsg{Type: tea.KeyCtrlU}
+	case " ":
+		k = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")}
 	default:
 		k = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 	}
@@ -311,9 +323,23 @@ func TestNeverWrites(t *testing.T) {
 	}
 	before := snap()
 	m := ready(t, path, 120, 36)
-	for _, k := range []string{"s", "r", "?", "esc", "/", "a", "enter", "down", "G"} {
-		m = key(m, k)
-		_ = m.View()
+	// every printable key, in the list, in the search and in the help, and
+	// the special keys; q and ctrl+c only quit
+	var keys []string
+	for r := '!'; r <= '~'; r++ {
+		if r != 'q' {
+			keys = append(keys, string(r))
+		}
+	}
+	special := []string{"enter", "esc", "up", "down", "pgup", "pgdown", "home", "end", "backspace", "ctrl+u", " "}
+	for _, k := range append(keys, special...) {
+		for _, pre := range [][]string{nil, {"/"}, {"?"}} {
+			for _, p := range pre {
+				m = key(m, p)
+			}
+			m = key(key(m, k), "esc")
+			_ = m.View()
+		}
 	}
 	var b bytes.Buffer
 	Status(path, true, &b, "")
@@ -329,14 +355,16 @@ func TestNeverWrites(t *testing.T) {
 	}
 }
 
-// ngxsee promises that it starts programs only with --docker, and then only
-// docker ps and docker inspect. os/exec may be imported by internal/docker and
-// nowhere else, and there it may run nothing but those two commands. Nothing
-// may import net/http, open connections or look up names.
+// ngxsee promises that without --manage it starts programs only with
+// --docker, and then only docker ps and docker inspect. os/exec may be
+// imported by internal/docker, where it may run nothing but those two
+// commands, and by internal/manage, which only --manage reaches (see
+// TestManageOnlyWithTheFlag). Nothing may import net/http, open connections
+// or look up names.
 func TestPromiseNoExecNoNetwork(t *testing.T) {
 	banned := map[string]bool{`"net/http"`: true, `"net/rpc"`: true, `"net/smtp"`: true, `"syscall"`: true}
 	files, _ := filepath.Glob("../../*.go")
-	for _, dir := range []string{"../ui", "../nginx", "../docker"} {
+	for _, dir := range []string{"../ui", "../nginx", "../docker", "../manage"} {
 		fs, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 		files = append(files, fs...)
 	}
@@ -356,11 +384,13 @@ func TestPromiseNoExecNoNetwork(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, im := range af.Imports {
+			pkg := filepath.Base(filepath.Dir(f))
 			switch {
+			case im.Path.Value == `"syscall"` && pkg == "manage": // flock and SIGHUP while a change runs
 			case banned[im.Path.Value]:
 				t.Errorf("%s imports %s", f, im.Path.Value)
-			case im.Path.Value == `"os/exec"` && filepath.Base(filepath.Dir(f)) != "docker":
-				t.Errorf("%s imports os/exec; only internal/docker may", f)
+			case im.Path.Value == `"os/exec"` && pkg != "docker" && pkg != "manage":
+				t.Errorf("%s imports os/exec; only internal/docker and internal/manage may", f)
 			}
 		}
 		if filepath.Base(filepath.Dir(f)) == "docker" {
@@ -379,6 +409,30 @@ func TestPromiseNoExecNoNetwork(t *testing.T) {
 	}
 }
 
+// The only way to the code that changes things is the --manage flag: main.go
+// may name the manage package only inside `if o.manage {`.
+func TestManageOnlyWithTheFlag(t *testing.T) {
+	src, err := os.ReadFile("../../main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(src)
+	start := strings.Index(body, "\tif o.manage {")
+	if start < 0 {
+		t.Fatal("main.go has no `if o.manage {` block")
+	}
+	end := start + strings.Index(body[start:], "\n\t}\n")
+	uses := regexp.MustCompile(`\bmanage\.[A-Z]`).FindAllStringIndex(body, -1)
+	if len(uses) == 0 {
+		t.Fatal("main.go does not use the manage package at all")
+	}
+	for _, u := range uses {
+		if u[0] < start || u[0] > end {
+			t.Errorf("main.go uses the manage package outside `if o.manage`: %q", body[u[0]:u[0]+20])
+		}
+	}
+}
+
 func names(m Model) []string {
 	var out []string
 	for _, r := range m.rows {
@@ -392,7 +446,7 @@ func TestAttentionKeyShowsOnlyTroubledSites(t *testing.T) {
 	if len(m.rows) != 5 {
 		t.Fatalf("rows = %d", len(m.rows))
 	}
-	m = key(m, "a")
+	m = key(m, "f")
 	got := strings.Join(names(m), " ")
 	if len(m.rows) != 3 || strings.Contains(got, "good.test") {
 		t.Fatalf("only the sites with a problem: %s", got)
@@ -416,10 +470,14 @@ func TestAttentionKeyShowsOnlyTroubledSites(t *testing.T) {
 	if m.attention || m.filter != "" || len(m.rows) != 5 {
 		t.Fatalf("esc must clear the filter and the search: %+v", names(m))
 	}
-	// a again shows everything
-	m = key(key(m, "a"), "a")
+	// f again shows everything
+	m = key(key(m, "f"), "f")
 	if len(m.rows) != 5 {
-		t.Fatal("a toggles")
+		t.Fatal("f toggles")
+	}
+	// a is the older name of the same key
+	if m = key(m, "a"); len(m.rows) != 3 {
+		t.Fatal("a must still filter")
 	}
 }
 
@@ -429,7 +487,7 @@ func TestAttentionKeyWhenAllIsWell(t *testing.T) {
 	conf := "http { server { listen 443 ssl; server_name a.test; ssl_certificate " + dir + "/a.crt; ssl_certificate_key k; } }"
 	p := filepath.Join(dir, "nginx.conf")
 	os.WriteFile(p, []byte(conf), 0o644)
-	m := key(ready(t, p, 100, 30), "a")
+	m := key(ready(t, p, 100, 30), "f")
 	if len(m.rows) != 0 || !strings.Contains(m.View(), "no site needs attention") {
 		t.Fatalf("an empty filter must say why:\n%s", m.View())
 	}
@@ -444,13 +502,13 @@ func TestAttentionKeyIsInTheHelp(t *testing.T) {
 	var found bool
 	for _, s := range helpSections() {
 		for _, e := range s.entries {
-			if e.key == "a" {
+			if e.key == "f" {
 				found = true
 			}
 		}
 	}
 	if !found {
-		t.Fatal("the key a must be in the help")
+		t.Fatal("the key f must be in the help")
 	}
 }
 

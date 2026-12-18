@@ -23,7 +23,9 @@ func TestParseArgs(t *testing.T) {
 		"flag after the path": {"/etc/nginx", "--json"},
 		"two paths":           {"a", "b"},
 		"unknown flag":        {"-x"},
-		"manage is not there": {"--manage"},
+		"manage only reads":   {"--manage", "--status"},
+		"manage with json":    {"-m", "--json"},
+		"manage with map":     {"-m", "--map", "/etc/nginx=/tmp"},
 		"container needs -d":  {"--container", "web"},
 	}
 	for name, args := range bad {
@@ -41,19 +43,11 @@ func TestParseArgs(t *testing.T) {
 // The help text is written by hand, so it must not drift from the flags.
 func TestHelpMentionsEveryFlag(t *testing.T) {
 	var o options
-	fs := flag.NewFlagSet("x", flag.ContinueOnError)
-	fs.BoolVar(&o.status, "status", false, "")
-	fs.BoolVar(&o.json, "json", false, "")
-	fs.BoolVar(&o.check, "check", false, "")
-	fs.BoolVar(&o.version, "version", false, "")
-	fs.Var(mapFlag{&o.maps}, "map", "")
-	fs.BoolVar(&o.docker, "docker", false, "")
-	fs.BoolVar(&o.docker, "d", false, "")
-	fs.StringVar(&o.container, "container", "", "")
+	fs := newFlagSet(&o)
 	fs.VisitAll(func(f *flag.Flag) {
 		want := "--" + f.Name
-		if f.Name == "d" {
-			want = "-d,"
+		if len(f.Name) == 1 {
+			want = "-" + f.Name + ","
 		}
 		if !strings.Contains(usageText, want) {
 			t.Errorf("--%s is not in the help", f.Name)
@@ -66,6 +60,24 @@ func TestHelpMentionsEveryFlag(t *testing.T) {
 	}
 	if !strings.Contains(usageText, "Exit status") {
 		t.Error("the help must list exit codes")
+	}
+}
+
+func TestManageFlag(t *testing.T) {
+	for _, args := range [][]string{{"-m"}, {"--manage"}, {"-dm"}, {"-md"}, {"-d", "-m", "--container", "web"}} {
+		o, err := parseArgs(args)
+		if err != nil || !o.manage {
+			t.Errorf("%v: %+v %v", args, o, err)
+		}
+	}
+	if o, _ := parseArgs([]string{"-dm"}); !o.docker {
+		t.Error("-dm is -d -m")
+	}
+	if o, err := parseArgs(nil); err != nil || o.manage {
+		t.Fatal("the default is read-only")
+	}
+	if got := splitShort([]string{"-dm", "--", "-dm"}); strings.Join(got, " ") != "-d -m -- -dm" {
+		t.Errorf("nothing after -- is split: %v", got)
 	}
 }
 
@@ -91,7 +103,7 @@ func TestManPageMentionsEveryFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := strings.ReplaceAll(string(raw), `\-`, "-")
-	for _, f := range []string{"--status", "--json", "--check", "--docker", "--container", "--map", "--version", "--help", "-d", "-h"} {
+	for _, f := range []string{"--status", "--json", "--check", "--docker", "--container", "--map", "--version", "--help", "--manage", "-d", "-h", "-m"} {
 		if !strings.Contains(page, f) {
 			t.Errorf("%s is not in the man page", f)
 		}
@@ -105,10 +117,12 @@ func TestManPageMentionsEveryFlag(t *testing.T) {
 		}
 		return false
 	}
-	if !hasLine(".B a") {
-		t.Error("the key a is not in the man page")
+	for _, k := range []string{"f", "e", "d", "t", "R"} {
+		if !hasLine(".B " + k) {
+			t.Errorf("the key %s is not in the man page", k)
+		}
 	}
-	for _, sec := range []string{".SH EXIT STATUS", ".SH LOGS", ".SH TRADEMARKS"} {
+	for _, sec := range []string{".SH EXIT STATUS", ".SH MANAGE", ".SH LOGS", ".SH TRADEMARKS"} {
 		if !hasLine(sec) {
 			t.Errorf("the man page lacks %q", sec)
 		}

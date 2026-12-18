@@ -373,18 +373,18 @@ type extraPanel struct {
 }
 
 // rightColumn is the details and, below them, what needs attention, the
-// certificates and the events, as far as the height allows.
+// events and the certificates, as far as the height allows.
 func (m Model) rightColumn(width, height int) string {
 	lines := m.detailLines(width - 2)
 	own := min(max(len(lines)+2, minDetails), height)
 	free := height - own
-	extras := []extraPanel{
-		{"Needs attention", m.attentionLines(width-2, maxNotice)},
-		{"Certificates · soonest first", m.certLines(width-2, 12)},
-	}
+	// Events come before the certificates: they are what is new, and the
+	// list already shows the days each certificate has left.
+	extras := []extraPanel{{"Needs attention", m.attentionLines(width-2, maxNotice)}}
 	if n := len(m.events); n > 0 {
-		extras = append(extras, extraPanel{"Events · since ngxsee started", m.eventLines(width-2, min(n, 8))})
+		extras = append(extras, extraPanel{"Events · since ngxsee started", m.eventLines(width-2, min(n, 6))})
 	}
+	extras = append(extras, extraPanel{"Certificates · soonest first", m.certLines(width-2, 12)})
 	var shown []extraPanel
 	var heights []int
 	for _, e := range extras {
